@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campus Cab Share</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f0f2f5; padding: 20px; color: #1c1e21; }
+    .app-wrapper { max-width: 500px; margin: 0 auto; background: white; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h2 { text-align: center; margin-top: 0; color: #1877f2; }
+    
+    .tab-bar { display: flex; border-bottom: 2px solid #e4e6eb; margin-bottom: 20px; }
+    .tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; font-weight: 600; color: #65676b; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+    .tab.active { color: #1877f2; border-bottom-color: #1877f2; }
+    .view { display: none; }
+    .view.active { display: block; }
+    
+    label { display: block; margin-top: 12px; font-size: 14px; font-weight: 600; color: #65676b; }
+    input { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #ccd0d5; border-radius: 6px; box-sizing: border-box; font-size: 16px; }
+    button { width: 100%; padding: 12px; background: #1877f2; color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; margin-top: 20px; cursor: pointer; transition: opacity 0.2s; }
+    button:hover { opacity: 0.9; }
+    button:disabled { background: #9cb4d8; cursor: not-allowed; }
+    
+    .card { border: 1px solid #e4e6eb; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+    .card-title { font-size: 18px; font-weight: bold; margin-bottom: 8px; }
+    .badge { background: #e7f3ff; color: #1877f2; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+    .status { text-align: center; color: #65676b; margin: 20px 0; font-style: italic; }
+    
+    .passenger-list { background: #f8f9fa; border-radius: 6px; padding: 8px 12px; margin-top: 10px; font-size: 13px; color: #495057; border-left: 3px solid #27ae60; }
+  </style>
+</head>
+<body>
+
+  <div class="app-wrapper">
+    <h2>Cab Share Booker</h2>
+    
+    <div class="tab-bar">
+      <div id="tab-find" class="tab active" onclick="setTab('find')">Browse Cabs</div>
+      <div id="tab-offer" class="tab" onclick="setTab('offer')">Offer a Cab</div>
+    </div>
+
+    <!-- VIEW: BROWSE -->
+    <div id="find" class="view active">
+      <button onclick="fetchCabs()" style="margin-top:0; background:#e4e6eb; color:#1c1e21;">↻ Refresh List</button>
+      <div id="status" class="status">Loading...</div>
+      <div id="cabContainer"></div>
+    </div>
+
+    <!-- VIEW: OFFER -->
+    <div id="offer" class="view">
+      <form id="cabForm">
+        <label>Mobile Number (Your ID)</label>
+        <input type="tel" id="mobile" pattern="[0-9]{10}" placeholder="10 digits" required>
+        
+        <label>Create a Password (to manage this cab later)</label>
+        <input type="password" id="cabPassword" placeholder="Keep this secret" required>
+        
+        <label>Cab Details</label>
+        <input type="text" id="details" placeholder="e.g. Jay, IIT Mandi to Chandigarh (Swift)" required>
+        
+        <label>Time of Arrival</label>
+        <input type="time" id="time" required>
+        
+        <label>Passengers Already Filled</label>
+        <input type="number" id="filled" min="1" value="1" required>
+        
+        <label>Passengers Spots Left</label>
+        <input type="number" id="left" min="1" value="3" required>
+        
+        <label>Luggage Space Left (Bags)</label>
+        <input type="number" id="luggage" min="0" value="2" required>
+        
+        <button type="submit" id="submitBtn">Submit Listing</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // 🔴 YOUR GOOGLE SCRIPT URL
+    const API_URL = "https://script.google.com/macros/s/AKfycbwo_PWFu0_9jb5K71C02Q8jq5MGUELlz5KdDz56Hc5hZ4iW0oL8czss_Ibaxi0fQk2SwA/exec"; 
+    
+    let globalCabData = []; // Local cache of API data for validation
+
+    function setTab(tabId) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      
+      document.getElementById('tab-' + tabId).classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+      
+      if (tabId === 'find') fetchCabs();
+    }
+
+    async function fetchCabs() {
+      const container = document.getElementById('cabContainer');
+      const status = document.getElementById('status');
+      
+      container.innerHTML = '';
+      status.style.display = 'block';
+      status.innerText = 'Fetching live data...';
+
+      try {
+        const response = await fetch(`${API_URL}?action=getCabs`);
+        globalCabData = await response.json(); 
+        
+        status.style.display = 'none';
+
+        if (globalCabData.length === 0) {
+          status.style.display = 'block';
+          status.innerText = 'No cabs currently available.';
+          return;
+        }
+
+        globalCabData.forEach(cab => {
+          const passengerDisplay = cab[7] ? cab[7] : 'No one has joined yet';
+
+          container.innerHTML += `
+            <div class="card">
+              <div class="card-title">${cab[1]}</div>
+              <div style="margin-bottom: 6px;">📱 Driver Contact: <strong>${cab[0]}</strong></div>
+              <div style="margin-bottom: 6px;">🕒 Arrival: ${cab[2]}</div>
+              <div style="margin-bottom: 6px;">🧳 Luggage Space: ${cab[5]}</div>
+              
+              <div class="passenger-list">
+                <strong>🧑‍🤝‍🧑 Joined:</strong> ${passengerDisplay}
+              </div>
+              
+              <div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                  <span class="badge">Spots Left: ${cab[4]}</span>
+                  <span style="font-size:12px; color:#65676b; margin-left:8px;">(Filled: ${cab[3]})</span>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <button onclick="manageCab('${cab[0]}')" style="width: auto; padding: 8px 12px; margin-top: 0; background: #e74c3c; font-size: 14px;">Manage</button>
+                  <button onclick="joinCab('${cab[0]}')" style="width: auto; padding: 8px 12px; margin-top: 0; background: #27ae60; font-size: 14px;">Join</button>
+                </div>
+              </div>
+            </div>
+          `;
+        });
+      } catch (err) {
+        status.innerText = 'Error connecting to database.';
+        console.error(err);
+      }
+    }
+
+    async function joinCab(cabId) {
+      const passengerMobile = prompt("Enter your 10-digit mobile number:");
+      if (!passengerMobile || passengerMobile.length < 10) {
+        alert("A valid 10-digit mobile number is required.");
+        return;
+      }
+
+      // FRONTEND LOGIC: Scan live data to see if this number is already a passenger
+      const alreadyJoined = globalCabData.some(cab => cab[7] && cab[7].includes(passengerMobile));
+      if (alreadyJoined) {
+        alert("Constraint: You have already joined a cab. Only one booking per mobile number is allowed.");
+        return;
+      }
+
+      const passengerName = prompt("Enter your Name:");
+      if (!passengerName) return; 
+
+      try {
+        const params = new URLSearchParams({
+          action: 'joinCab',
+          cabId: cabId,
+          passengerName: passengerName,
+          passengerMobile: passengerMobile
+        });
+        const response = await fetch(`${API_URL}?${params.toString()}`);
+        const resultText = await response.text();
+        alert(resultText); 
+        if (resultText.includes("SUCCESS")) fetchCabs(); 
+      } catch (err) {
+        alert("Network error. Could not reach the API.");
+      }
+    }
+
+    async function manageCab(cabId) {
+      const password = prompt("DRIVER ACCESS: Enter your cab password:");
+      if (!password) return;
+
+      const passengerMobile = prompt("Enter the 10-digit mobile number of the passenger to remove:");
+      if (!passengerMobile) return;
+
+      try {
+        const params = new URLSearchParams({
+          action: 'removePassenger',
+          cabId: cabId,
+          password: password,
+          passengerMobile: passengerMobile
+        });
+        const response = await fetch(`${API_URL}?${params.toString()}`);
+        const resultText = await response.text();
+        alert(resultText); 
+        if (resultText.includes("SUCCESS")) fetchCabs(); 
+      } catch (err) {
+        alert("Network error.");
+      }
+    }
+
+    document.getElementById('cabForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const mobile = document.getElementById('mobile').value;
+
+      // FRONTEND LOGIC: Scan live data to see if this driver already has a listing
+      const alreadyListed = globalCabData.some(cab => String(cab[0]) === String(mobile));
+      if (alreadyListed) {
+        alert("Constraint: You already have an active cab listing. You cannot host multiple cabs at once.");
+        return;
+      }
+
+      const btn = document.getElementById('submitBtn');
+      btn.innerText = "Processing...";
+      btn.disabled = true;
+
+      const params = new URLSearchParams({
+        action: 'addCab',
+        mobileNumber: mobile,
+        password: document.getElementById('cabPassword').value,
+        cabDetails: document.getElementById('details').value,
+        timeOfArrival: document.getElementById('time').value,
+        passengersFilled: document.getElementById('filled').value,
+        passengersLeft: document.getElementById('left').value,
+        luggageLeft: document.getElementById('luggage').value
+      });
+
+      try {
+        const response = await fetch(`${API_URL}?${params.toString()}`);
+        const resultText = await response.text();
+        alert(resultText); 
+        
+        if (resultText.includes("SUCCESS")) {
+          document.getElementById('cabForm').reset();
+          setTab('find'); 
+        }
+      } catch (err) {
+        alert("Network error.");
+      } finally {
+        btn.innerText = "Submit Listing";
+        btn.disabled = false;
+      }
+    });
+
+    window.onload = fetchCabs;
+  </script>
+</body>
+</html>
